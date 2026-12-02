@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoginModal, TicketPortal } from './MockPortal'
+import { buscarSenhas } from './services/api'
+
 
 const supportAreas = [
   ['01', 'Recepção e triagem', 'Cadastro, classificação e direcionamento seguro de cada paciente.'],
@@ -390,6 +392,16 @@ function App() {
   const [loginOpen, setLoginOpen] = useState(false)
   const [session, setSession] = useState(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('uninassaucare-theme') || 'dark')
+
+  useEffect(() => {
+    buscarSenhas()
+      .then((dados) => {
+        console.log('Senhas recebidas do backend:', dados)
+      })
+      .catch((erro) => {
+        console.error('Erro ao buscar senhas:', erro)
+      })
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
