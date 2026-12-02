@@ -1,9 +1,12 @@
 package com.nassautickets.backend.enums;
 
 public enum StatusTicket {
+    EMITIDA,
     AGUARDANDO,
-    CHAMADO,
+    CHAMADA,
+    CHAMADA_NOVAMENTE,
     EM_ATENDIMENTO,
-    ATENDIDO,
-    CANCELADO;
+    ATENDIDA,
+    NAO_COMPARECEU,
+    DESCARTADA
 }

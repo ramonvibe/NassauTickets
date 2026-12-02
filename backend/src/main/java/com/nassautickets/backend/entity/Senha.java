@@ -1,9 +1,10 @@
 package com.nassautickets.backend.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.nassautickets.backend.enums.StatusTicket;
 import com.nassautickets.backend.enums.TipoTicket;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,18 +16,20 @@ public class Senha {
     @Column(name = "numero_senha", length = 30, nullable = false)
     private String numeroSenha;
 
+    // VARCHAR explícito: no MySQL o Hibernate esperaria ENUM nativo e o validate falharia
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "estado", length = 20, nullable = false)
     private StatusTicket estado;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "tipo", length = 20, nullable = false)
     private TipoTicket tipo;
 
     @Column(name = "data_hora_emissao", nullable = false)
     private LocalDateTime dataHoraEmissao;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "senha")
     private List<Chamada> chamadas = new ArrayList<>();
 
