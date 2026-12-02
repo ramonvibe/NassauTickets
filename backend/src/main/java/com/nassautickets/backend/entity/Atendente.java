@@ -1,7 +1,5 @@
 package com.nassautickets.backend.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,10 +14,9 @@ public class Atendente {
     private String perfil;
     @Column(name = "nome", length = 45, nullable = false)
     private String nome;
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Column(name = "senha_acesso", nullable = false)
-    private Integer senhaAcesso;
-    @JsonIgnore
+    // hash BCrypt; nunca sai em respostas (controllers usam DTOs)
+    @Column(name = "senha_acesso", length = 100, nullable = false)
+    private String senhaAcesso;
     @OneToMany(mappedBy = "atendente")
     private List<Chamada> chamadas = new ArrayList<>();
     public Atendente() {}
@@ -29,7 +26,7 @@ public class Atendente {
     public void setPerfil(String perfil) { this.perfil = perfil; }
     public String getNome() { return nome; }
     public void setNome(String nome) { this.nome = nome; }
-    public Integer getSenhaAcesso() { return senhaAcesso; }
-    public void setSenhaAcesso(Integer senhaAcesso) { this.senhaAcesso = senhaAcesso; }
+    public String getSenhaAcesso() { return senhaAcesso; }
+    public void setSenhaAcesso(String senhaAcesso) { this.senhaAcesso = senhaAcesso; }
     public List<Chamada> getChamadas() { return chamadas; }
 }

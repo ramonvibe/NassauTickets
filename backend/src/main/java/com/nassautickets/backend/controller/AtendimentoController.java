@@ -1,16 +1,50 @@
 package com.nassautickets.backend.controller;
-import com.nassautickets.backend.dto.AtendimentoRequest; import com.nassautickets.backend.entity.*; import com.nassautickets.backend.repository.*; import com.nassautickets.backend.enums.StatusTicket;
-import org.springframework.http.HttpStatus; import org.springframework.web.bind.annotation.*; import org.springframework.web.server.ResponseStatusException; import java.time.LocalDateTime; import java.util.List;
-@RestController @RequestMapping("/api/atendimentos")
+
+import com.nassautickets.backend.config.AuthInterceptor;
+import com.nassautickets.backend.dto.AtualResponse;
+import com.nassautickets.backend.service.AtendimentoService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/atendimento")
 public class AtendimentoController {
- private final AtendimentoRepository repo; private final ChamadaRepository chamadas; private final SenhaRepository senhas;
- public AtendimentoController(AtendimentoRepository r, ChamadaRepository c, SenhaRepository s) { repo=r; chamadas=c; senhas=s; }
- @GetMapping public List<Atendimento> listar() { return repo.findAll(); }
- @GetMapping("/{id}") public Atendimento buscar(@PathVariable Integer id) { return repo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Atendimento não encontrado")); }
- @PostMapping @ResponseStatus(HttpStatus.CREATED) public Atendimento iniciar(@RequestBody AtendimentoRequest req) {
-  Chamada chamada=chamadas.findById(req.idChamada()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chamada não encontrada"));
-  Atendimento a=new Atendimento(); a.setChamada(chamada); a.setDataHoraInicio(req.dataHoraInicio()==null?LocalDateTime.now():req.dataHoraInicio()); a.setDataHoraFim(req.dataHoraFim());
-  Senha s=chamada.getSenha(); s.setEstado(StatusTicket.EM_ATENDIMENTO); senhas.save(s); return repo.save(a);
- }
- @PatchMapping("/{id}/finalizar") public Atendimento finalizar(@PathVariable Integer id) { Atendimento a=buscar(id); if(a.getDataHoraFim()!=null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Atendimento já finalizado"); a.setDataHoraFim(LocalDateTime.now()); Senha s=a.getChamada().getSenha(); s.setEstado(StatusTicket.ATENDIDO); senhas.save(s); return repo.save(a); }
+
+    public record ChamarProximaRequest(Integer numeroGuiche) {}
+
+    private final AtendimentoService service;
+
+    public AtendimentoController(AtendimentoService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/atual")
+    public ResponseEntity<AtualResponse> atual(@RequestAttribute(AuthInterceptor.LOGIN) String login) {
+        return okOuVazio(service.atual(login));
+    }
+
+    @PostMapping("/chamar-proxima")
+    public ResponseEntity<AtualResponse> chamarProxima(@RequestAttribute(AuthInterceptor.LOGIN) String login,
+                                                       @RequestBody ChamarProximaRequest req) {
+        return okOuVazio(service.chamarProxima(login, req == null ? null : req.numeroGuiche()));
+    }
+
+    @PostMapping("/chamar-novamente")
+    public AtualResponse chamarNovamente(@RequestAttribute(AuthInterceptor.LOGIN) String login) {
+        return service.chamarNovamente(login);
+    }
+
+    @PostMapping("/iniciar")
+    public AtualResponse iniciar(@RequestAttribute(AuthInterceptor.LOGIN) String login) {
+        return service.iniciar(login);
+    }
+
+    @PostMapping("/finalizar")
+    public AtualResponse finalizar(@RequestAttribute(AuthInterceptor.LOGIN) String login) {
+        return service.finalizar(login);
+    }
+
+    private static ResponseEntity<AtualResponse> okOuVazio(AtualResponse r) {
+        return r == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(r);
+    }
 }

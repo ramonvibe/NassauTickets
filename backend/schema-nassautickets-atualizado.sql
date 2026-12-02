@@ -1,4 +1,4 @@
--- Schema UniNassauCare / NassauTickets (MySQL 8.0+)
+-- Schema nassauTickets (MySQL 8.0+)
 CREATE DATABASE IF NOT EXISTS nassautickets;
 USE nassautickets;
 
@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS atendente (
   perfil VARCHAR(45) NOT NULL,
   login VARCHAR(45) NOT NULL,
   nome VARCHAR(45) NOT NULL,
-  senha_acesso INT NOT NULL,
+  senha_acesso VARCHAR(100) NOT NULL, -- hash BCrypt
   PRIMARY KEY (login)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS senha (
   estado VARCHAR(20) NOT NULL,
   tipo VARCHAR(20) NOT NULL,
   data_hora_emissao DATETIME NOT NULL,
-  PRIMARY KEY (numero_senha)
+  PRIMARY KEY (numero_senha),
+  KEY idx_senha_estado_tipo_emissao (estado, tipo, data_hora_emissao),
+  KEY idx_senha_emissao (data_hora_emissao)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS chamada (
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS chamada (
   KEY fk_numero_senha_idx (numero_senha),
   KEY fk_numero_guiche_idx (numero_guiche),
   KEY fk_login_idx (login),
+  KEY idx_chamada_data_hora (data_hora),
   CONSTRAINT fk_login FOREIGN KEY (login) REFERENCES atendente (login),
   CONSTRAINT fk_numero_guiche FOREIGN KEY (numero_guiche) REFERENCES guiche (numero_guiche),
   CONSTRAINT fk_numero_senha FOREIGN KEY (numero_senha) REFERENCES senha (numero_senha)
