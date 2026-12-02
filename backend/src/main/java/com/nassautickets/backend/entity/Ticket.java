@@ -24,7 +24,7 @@ public class Ticket {
     @Column(name = "estado")
     private StatusTicket estado;
 
-    @Column(name = "data_emissao")
+    @Column(name = "data_hora_emissao")
     private LocalDateTime dataEmissao = LocalDateTime.now();
 
     public String getDataEmissaoFormatada(){

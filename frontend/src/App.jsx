@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoginModal, TicketPortal } from './MockPortal'
-import { buscarSenhas } from './services/api'
 
 
 const supportAreas = [
@@ -10,7 +9,7 @@ const supportAreas = [
 ]
 
 const steps = [
-  ['Faça sua identificação', 'A recepção registra os dados essenciais do atendimento.'],
+  ['Escolha seu atendimento', 'Selecione o tipo de senha desejado diretamente no totem.'],
   ['Receba sua senha', 'A fila considera prioridade, serviço e ordem de chegada.'],
   ['Acompanhe a chamada', 'Veja sua posição e dirija-se à sala indicada.'],
 ]
@@ -391,17 +390,8 @@ function Ambulance2D() {
 function App() {
   const [loginOpen, setLoginOpen] = useState(false)
   const [session, setSession] = useState(null)
+  const [atendente, setAtendente] = useState(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('uninassaucare-theme') || 'dark')
-
-  useEffect(() => {
-    buscarSenhas()
-      .then((dados) => {
-        console.log('Senhas recebidas do backend:', dados)
-      })
-      .catch((erro) => {
-        console.error('Erro ao buscar senhas:', erro)
-      })
-  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -430,33 +420,66 @@ function App() {
     return () => observer.disconnect()
   }, [session])
 
-  if (session) return <TicketPortal role={session} onLogout={() => setSession(null)} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
+  if (session) {
+    return (
+      <TicketPortal
+        role={session}
+        onLogout={() => {
+          setSession(null)
+          setAtendente(null)
+        }}
+        atendente={atendente}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((current) =>
+            current === 'dark' ? 'light' : 'dark'
+          )
+        }
+      />
+    )
+  }
 
   return (
     <div className={`app-shell theme-${theme} min-h-screen overflow-hidden bg-[#0d0d0f] text-white`}>
       <div className="mesh-shell relative">
-      <MeshBackground theme={theme} />
-      <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-7 lg:px-10">
-        <div className="flex items-center gap-3">
-          <img src="/assets/uninassau-removebg-preview.png" alt="" className="size-11 object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,.3)]" />
-          <div>
-            <p className="text-base font-black leading-none tracking-[-.03em]">UniNassauCare</p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-[.22em] text-neutral-500">Uninassau</p>
+        <MeshBackground theme={theme} />
+        <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-7 lg:px-10">
+          <div className="flex items-center gap-3">
+            <img src="/assets/uninassau-removebg-preview.png" alt="" className="size-11 object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,.3)]" />
+            <div>
+              <p className="text-base font-black leading-none tracking-[-.03em]">UniNassauCare</p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-[.22em] text-neutral-500">Uninassau</p>
+            </div>
           </div>
-        </div>
 
-        <nav aria-label="Navegação principal" className="hidden items-center gap-8 text-sm font-semibold text-neutral-400 md:flex">
-          <a href="#como-funciona" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Como funciona</a>
-          <a href="#atendimentos" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Serviços</a>
-          <a href="#beneficios" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Benefícios</a>
-        </nav>
+          <nav aria-label="Navegação principal" className="hidden items-center gap-8 text-sm font-semibold text-neutral-400 md:flex">
+            <a href="#como-funciona" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Como funciona</a>
+            <a href="#atendimentos" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Serviços</a>
+            <a href="#beneficios" className="py-3 transition hover:-translate-y-1 hover:text-white focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none">Benefícios</a>
+          </nav>
 
-        <div className="flex items-center gap-2">
-          <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
-          <button type="button" onClick={() => setLoginOpen(true)} className="button-inverse hidden min-h-11 rounded-full bg-white px-5 text-sm font-bold text-neutral-900 sm:inline-flex sm:items-center">Portal do paciente</button>
-          <button type="button" onClick={() => setLoginOpen(true)} className="button-primary min-h-11 rounded-full bg-[#d71920] px-5 text-sm font-black text-white">Login</button>
-        </div>
-      </header>
+          <div className="flex items-center gap-2">
+            <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
+            <button
+              type="button"
+              onClick={() => setLoginOpen(true)}
+              className="button-primary min-h-11 rounded-full bg-[#d71920] px-5 text-sm font-bold text-white"
+            >
+              Área do atendente
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSession('patient')
+                window.scrollTo(0, 0)
+              }}
+              className="button-inverse hidden min-h-11 rounded-full bg-white px-5 text-sm font-bold text-neutral-900 sm:inline-flex sm:items-center"
+            >
+              Portal do paciente
+            </button>
+          </div>
+        </header>
 
         <section className="relative z-10 mx-auto grid min-h-[calc(112.5svh-6rem)] max-w-7xl items-center gap-12 px-6 pb-[10svh] pt-[6svh] lg:grid-cols-[1.05fr_.95fr] lg:px-10">
           <div className="relative z-10">
@@ -479,7 +502,14 @@ function App() {
             </p>
 
             <div className="mt-9 flex flex-wrap gap-3">
-              <button type="button" onClick={() => setLoginOpen(true)} className="button-primary flex items-center gap-8 rounded-full bg-[#d71920] px-6 py-4 font-bold text-white">
+              <button
+                type="button"
+                onClick={() => {
+                  setSession('patient')
+                  window.scrollTo(0, 0)
+                }}
+                className="button-primary flex items-center gap-8 rounded-full bg-[#d71920] px-6 py-4 font-bold text-white"
+              >
                 Acessar atendimento <ArrowIcon />
               </button>
               <button type="button" onClick={() => document.querySelector('#como-funciona')?.scrollIntoView()} className="button-secondary rounded-full px-6 py-4 font-bold text-white">
@@ -592,18 +622,18 @@ function App() {
             <div className="how-stage">
               <Ambulance2D />
               <div className="how-cards grid gap-5 md:grid-cols-3">
-              {steps.map(([title, description], index) => (
-                <article
-                  key={title}
-                  data-reveal
-                  style={{ '--reveal-delay': `${index * 45}ms` }}
-                  className="how-card glass-dark rounded-[2rem] p-8"
-                >
-                  <span className="grid size-12 place-items-center rounded-full bg-[#d71920] text-sm font-black">{index + 1}</span>
-                  <h3 className="mt-16 text-2xl font-black">{title}</h3>
-                  <p className="mt-3 max-w-xs leading-7 text-white/65">{description}</p>
-                </article>
-              ))}
+                {steps.map(([title, description], index) => (
+                  <article
+                    key={title}
+                    data-reveal
+                    style={{ '--reveal-delay': `${index * 45}ms` }}
+                    className="how-card glass-dark rounded-[2rem] p-8"
+                  >
+                    <span className="grid size-12 place-items-center rounded-full bg-[#d71920] text-sm font-black">{index + 1}</span>
+                    <h3 className="mt-16 text-2xl font-black">{title}</h3>
+                    <p className="mt-3 max-w-xs leading-7 text-white/65">{description}</p>
+                  </article>
+                ))}
               </div>
             </div>
           </div>
@@ -616,7 +646,14 @@ function App() {
               <div className="max-w-3xl lg:col-span-2">
                 <p className="text-xs font-black uppercase tracking-[.2em] text-white/70">UniNassauCare</p>
                 <h2 className="mt-5 text-4xl font-black leading-none tracking-[-.055em] sm:text-6xl">Cada paciente no tempo certo, com cuidado em cada chamada.</h2>
-                <button type="button" onClick={() => setLoginOpen(true)} className="button-inverse mt-9 rounded-full bg-white px-6 py-4 font-black text-[#b51117]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSession('patient')
+                    window.scrollTo(0, 0)
+                  }}
+                  className="button-inverse mt-9 rounded-full bg-white px-6 py-4 font-black text-[#b51117]"
+                >
                   Acessar portal de atendimento
                 </button>
               </div>
@@ -634,8 +671,9 @@ function App() {
       {loginOpen && (
         <LoginModal
           onClose={() => setLoginOpen(false)}
-          onLogin={(role) => {
+          onLogin={(role, dadosAtendente) => {
             setSession(role)
+            setAtendente(dadosAtendente)
             setLoginOpen(false)
             window.scrollTo(0, 0)
           }}

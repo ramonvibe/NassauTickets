@@ -1,6 +1,10 @@
-
 import { useEffect, useRef, useState } from 'react'
-import { buscarSenhas } from './services/api'
+import {
+  buscarSenhas,
+  loginAtendente,
+  emitirSenha,
+  chamarProximaSenha,
+} from './services/api.js'
 
 // Status recebidos do backend
 const statusStyle = {
@@ -17,9 +21,8 @@ const statusStyle = {
 function Status({ value }) {
   return (
     <span
-      className={`rounded-full border px-3 py-1 text-xs font-bold ${
-        statusStyle[value] || 'border-white/20 bg-white/10 text-white'
-      }`}
+      className={`rounded-full border px-3 py-1 text-xs font-bold ${statusStyle[value] || 'border-white/20 bg-white/10 text-white'
+        }`}
     >
       {value}
     </span>
@@ -27,10 +30,12 @@ function Status({ value }) {
 }
 
 // Modal de login demonstrativo
+
 export function LoginModal({ onClose, onLogin }) {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const dialogRef = useRef(null)
 
   useEffect(() => {
@@ -43,22 +48,31 @@ export function LoginModal({ onClose, onLogin }) {
     return () => window.removeEventListener('keydown', escape)
   }, [onClose])
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
+    setError('')
 
-    const normalized = user.trim().toLowerCase()
+    const normalized = user.trim()
 
-    if (normalized === 'colaborador' && password === 'colaborador') {
-      return onLogin('collaborator')
+    // A senha do atendente precisa ser numérica
+    if (!/^\d+$/.test(password)) {
+      setError('A senha do colaborador deve conter apenas números.')
+      return
     }
 
-    if (normalized === 'paciente' && password === 'paciente') {
-      return onLogin('patient')
+    try {
+      setLoading(true)
+
+      // Consulta o backend para validar as credenciais
+      const atendente = await loginAtendente(normalized, password)
+      onLogin('collaborator', atendente)
+    } catch (erro) {
+      setError(erro.message || 'Não foi possível realizar o login.')
+
+      requestAnimationFrame(() => dialogRef.current?.focus())
+    } finally {
+      setLoading(false)
     }
-
-    setError('Dados incorretos. Utilize uma das contas demonstrativas.')
-
-    requestAnimationFrame(() => dialogRef.current?.focus())
   }
 
   return (
@@ -78,7 +92,7 @@ export function LoginModal({ onClose, onLogin }) {
         <div className="flex items-start justify-between gap-5">
           <div>
             <p className="text-xs font-black uppercase tracking-[.2em] text-red-300">
-              Acesso demonstrativo
+              Acesso ao sistema
             </p>
 
             <h2
@@ -123,6 +137,7 @@ export function LoginModal({ onClose, onLogin }) {
             }}
             className="-mt-3 min-h-12 w-full rounded-xl border border-white/15 bg-black/30 px-4 outline-none focus:border-red-400"
             required
+            disabled={loading}
           />
 
           <label htmlFor="login-password" className="block text-sm font-bold">
@@ -140,22 +155,24 @@ export function LoginModal({ onClose, onLogin }) {
             }}
             className="-mt-3 min-h-12 w-full rounded-xl border border-white/15 bg-black/30 px-4 outline-none focus:border-red-400"
             required
+            disabled={loading}
           />
 
           <button
             type="submit"
-            className="button-primary min-h-12 w-full rounded-full bg-[#d71920] px-6 font-black"
+            disabled={loading}
+            className="button-primary min-h-12 w-full rounded-full bg-[#d71920] px-6 font-black disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Entrar
+            {loading ? 'Entrando...' : 'Entrar'}
           </button>
         </form>
 
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-6 text-white/70">
-          <p>
-            <strong className="text-white">Paciente:</strong> paciente / paciente
+          <p className="font-bold text-white">
+            Acesso do colaborador
           </p>
           <p>
-            <strong className="text-white">Colaborador:</strong> colaborador / colaborador
+            Utilize seu login e sua senha cadastrados no sistema.
           </p>
         </div>
       </section>
@@ -163,127 +180,259 @@ export function LoginModal({ onClose, onLogin }) {
   )
 }
 
-// Portal do paciente: ainda utiliza dados demonstrativos
+// Portal do paciente: integrado ao backend
 function PatientPortal({ onLogout, theme, onToggleTheme }) {
-  const patientTicket = {
-    id: 'UNI-P011',
-    patient: 'Ana Clara Lima',
-    priority: 'Prioritária',
-    service: 'Clínica médica',
-    professional: 'Dra. Marina Alves',
-    room: 'Consultório 03',
-    status: 'Aguardando',
-    arrival: '09:12',
-    position: 2,
-    estimate: '12 min',
-    reason: 'Consulta de retorno',
+  const [tipo, setTipo] = useState('')
+  const [senha, setSenha] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function emitir() {
+    if (!tipo) {
+      setError('Selecione um tipo de atendimento.')
+      return
+    }
+
+    try {
+      setLoading(true)
+      setError('')
+
+      const resultado = await emitirSenha(tipo)
+
+      setSenha(resultado)
+    } catch (erro) {
+      setError(
+        erro.message || 'Não foi possível emitir sua senha.'
+      )
+    } finally {
+      setLoading(false)
+    }
   }
+
+  function novaEmissao() {
+    setSenha(null)
+    setTipo('')
+    setError('')
+  }
+
+  const tipos = [
+    {
+      codigo: 'SPRIORITARIA',
+      sigla: 'SP',
+      nome: 'Senha prioritária',
+      descricao: 'Atendimento prioritário.',
+    },
+    {
+      codigo: 'SGERAL',
+      sigla: 'SG',
+      nome: 'Senha geral',
+      descricao: 'Atendimento geral.',
+    },
+    {
+      codigo: 'SEXAMES',
+      sigla: 'SE',
+      nome: 'Retirada de exames',
+      descricao: 'Para retirada de resultados de exames.',
+    },
+  ]
 
   return (
     <PortalShell
-      subtitle="Portal do paciente"
+      subtitle="Totem de atendimento"
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
     >
-      <div className="grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
-        <section className="queue-card-3d glass-dark rounded-[2rem] p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[.2em] text-red-300">
-                Sua senha
+      <div className="mx-auto max-w-3xl">
+        <section className="glass-dark rounded-[2rem] p-6 sm:p-10">
+          {!senha ? (
+            <>
+              <div className="text-center">
+                <p className="text-xs font-black uppercase tracking-[.2em] text-red-300">
+                  Laboratório de Análises Clínicas
+                </p>
+
+                <h1 className="mt-4 text-3xl font-black sm:text-4xl">
+                  Retire sua senha
+                </h1>
+
+                <p className="mt-3 leading-7 text-white/60">
+                  Selecione o tipo de atendimento desejado.
+                </p>
+              </div>
+
+              <div className="mt-8 space-y-4">
+                {tipos.map((item) => (
+                  <button
+                    key={item.codigo}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setTipo(item.codigo)
+                      setError('')
+                    }}
+                    aria-pressed={tipo === item.codigo}
+                    className={`w-full rounded-2xl border p-5 text-left transition ${tipo === item.codigo
+                      ? 'border-red-400 bg-red-500/15'
+                      : 'border-white/10 bg-white/5 hover:bg-white/10'
+                      }`}
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-lg font-black">
+                          {item.sigla} — {item.nome}
+                        </p>
+
+                        <p className="mt-2 text-sm text-white/60">
+                          {item.descricao}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${tipo === item.codigo
+                          ? 'border-red-400 bg-red-500'
+                          : 'border-white/30'
+                          }`}
+                      >
+                        {tipo === item.codigo ? '✓' : ''}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-5 rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-200"
+                >
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={emitir}
+                disabled={!tipo || loading}
+                className="button-primary mt-7 min-h-14 w-full rounded-full bg-[#d71920] px-6 font-black disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {loading ? 'Emitindo senha...' : 'Emitir minha senha'}
+              </button>
+            </>
+          ) : (
+            <div className="text-center">
+              <p className="text-xs font-black uppercase tracking-[.2em] text-emerald-300">
+                Senha emitida com sucesso
               </p>
 
-              <h1 className="mt-3 font-mono text-5xl font-black tracking-[-.06em] sm:text-7xl">
-                {patientTicket.id}
+              <h1 className="mt-5 text-3xl font-black">
+                Seu atendimento
               </h1>
+
+              <div className="my-8 rounded-3xl border border-white/10 bg-black/20 p-7">
+                <p className="text-sm font-bold uppercase tracking-widest text-white/50">
+                  Sua senha
+                </p>
+
+                <p className="mt-4 break-all font-mono text-4xl font-black text-red-300 sm:text-6xl">
+                  {senha.numeroSenha}
+                </p>
+
+                <div className="mt-6">
+                  <Status value={senha.estado} />
+                </div>
+              </div>
+
+              <p className="text-lg font-bold">
+                {tipos.find((item) => item.codigo === senha.tipo)?.nome}
+              </p>
+
+              <p className="mt-3 leading-7 text-white/60">
+                Aguarde sua senha ser chamada no painel.
+                Quando ela aparecer, dirija-se ao guichê indicado.
+              </p>
+
+              <button
+                type="button"
+                onClick={novaEmissao}
+                className="button-primary mt-8 min-h-12 w-full rounded-full bg-[#d71920] px-6 font-black"
+              >
+                Voltar ao início
+              </button>
             </div>
-
-            <Status value={patientTicket.status} />
-          </div>
-
-          <div className="my-8 h-px bg-white/10" />
-
-          <div className="grid gap-5 sm:grid-cols-3">
-            <Metric label="Posição na fila" value={`${patientTicket.position}ª`} />
-            <Metric label="Previsão" value={patientTicket.estimate} />
-            <Metric label="Tipo" value={patientTicket.priority} />
-          </div>
-
-          <div className="mt-8 rounded-2xl border border-white/10 bg-black/20 p-5">
-            <p className="font-black">Aguarde a chamada no painel</p>
-
-            <p className="mt-2 leading-7 text-white/65">
-              Dirija-se ao {patientTicket.room} quando sua senha for anunciada.
-            </p>
-          </div>
-        </section>
-
-        <section className="glass-dark rounded-[2rem] p-6 sm:p-8">
-          <p className="text-xs font-black uppercase tracking-[.2em] text-red-300">
-            Detalhes do atendimento
-          </p>
-
-          <dl className="mt-6 space-y-5">
-            <Detail label="Paciente" value={patientTicket.patient} />
-            <Detail label="Serviço" value={patientTicket.service} />
-            <Detail label="Profissional" value={patientTicket.professional} />
-            <Detail label="Motivo informado" value={patientTicket.reason} />
-            <Detail label="Chegada" value={patientTicket.arrival} />
-          </dl>
+          )}
         </section>
       </div>
     </PortalShell>
   )
 }
 
+
 // Portal do colaborador: utiliza dados reais da API
-function CollaboratorPortal({ onLogout, theme, onToggleTheme }) {
+function CollaboratorPortal({ onLogout, theme, onToggleTheme, atendente }) {
   const [queue, setQueue] = useState([])
   const [view, setView] = useState('queue')
   const [selectedId, setSelectedId] = useState(null)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [numeroGuiche, setNumeroGuiche] = useState('1')
+  const [calling, setCalling] = useState(false)
+
+  async function carregarSenhas() {
+    const dados = await buscarSenhas()
+
+    const senhasFormatadas = dados.map((senha) => ({
+      id: senha.numeroSenha,
+      patient: 'Não informado pela API',
+      age: '—',
+      priority:
+        senha.tipo === 'SPRIORITARIA'
+          ? 'Prioritária'
+          : 'Normal',
+      service: senha.tipo,
+      professional: 'Não informado',
+      room: 'Não informado',
+      status: senha.estado,
+      emittedAt: senha.dataHoraEmissao,
+      arrival: senha.dataHoraEmissao
+        ? new Date(senha.dataHoraEmissao).toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+        : '—',
+      reason: 'Não informado pela API',
+    }))
+
+    setQueue(senhasFormatadas)
+  }
+
+  async function chamarProxima() {
+    try {
+      setCalling(true)
+      setNotice('')
+      setError('')
+
+      const resultado = await chamarProximaSenha(
+        atendente.login,
+        Number(numeroGuiche)
+      )
+
+      setNotice(`Senha ${resultado.senha.numeroSenha} chamada com sucesso.`)
+
+      await carregarSenhas()
+    } catch (erro) {
+      setNotice(erro.message || 'Não foi possível chamar a próxima senha.')
+    } finally {
+      setCalling(false)
+    }
+  }
 
   // Busca as senhas no backend ao abrir o portal
   useEffect(() => {
-    async function carregarSenhas() {
+    async function iniciar() {
       try {
-        const dados = await buscarSenhas()
-
-        const senhasFormatadas = dados.map((senha) => ({
-          id: senha.numeroSenha,
-          patient: 'Não informado pela API',
-          age: '—',
-
-          priority:
-            senha.tipo === 'SPRIORITARIA'
-              ? 'Prioritária'
-              : senha.tipo === 'SGERAL'
-                ? 'Normal'
-                : senha.tipo,
-
-          service: senha.tipo,
-          professional: 'Não informado',
-          room: 'Não informado',
-          status: senha.estado,
-
-          arrival: senha.dataHoraEmissao
-            ? new Date(senha.dataHoraEmissao).toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })
-            : '—',
-
-          reason: 'Não informado pela API',
-        }))
-
-        setQueue(senhasFormatadas)
-
-        if (senhasFormatadas.length > 0) {
-          setSelectedId(senhasFormatadas[0].id)
-        }
+        await carregarSenhas()
       } catch (erro) {
         console.error('Erro ao carregar fila:', erro)
         setError('Não foi possível carregar as senhas do banco de dados.')
@@ -292,8 +441,23 @@ function CollaboratorPortal({ onLogout, theme, onToggleTheme }) {
       }
     }
 
-    carregarSenhas()
+    iniciar()
   }, [])
+
+  const sortedQueue = [...queue].sort((a, b) => {
+
+    const prioridadeA = a.priority === 'Prioritária' ? 0 : 1
+    const prioridadeB = b.priority === 'Prioritária' ? 0 : 1
+
+    if (prioridadeA !== prioridadeB) {
+      return prioridadeA - prioridadeB
+    }
+
+    return (
+      new Date(a.emittedAt).getTime() -
+      new Date(b.emittedAt).getTime()
+    )
+  })
 
   const selected = queue.find((item) => item.id === selectedId) || queue[0]
 
@@ -465,15 +629,14 @@ function CollaboratorPortal({ onLogout, theme, onToggleTheme }) {
               </div>
 
               <div className="divide-y divide-white/10">
-                {queue.map((item) => (
+                {sortedQueue.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     aria-pressed={item.id === selected.id}
                     onClick={() => setSelectedId(item.id)}
-                    className={`w-full px-5 py-5 text-left transition hover:bg-white/[.07] ${
-                      item.id === selected.id ? 'bg-white/10' : ''
-                    }`}
+                    className={`w-full px-5 py-5 text-left transition hover:bg-white/[.07] ${item.id === selected.id ? 'bg-white/10' : ''
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span className="font-mono text-sm font-black text-red-300">
@@ -531,16 +694,36 @@ function CollaboratorPortal({ onLogout, theme, onToggleTheme }) {
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled
-                className="button-primary mt-7 min-h-12 w-full cursor-not-allowed rounded-full bg-[#d71920] px-6 font-black opacity-40"
-              >
-                Chamada ainda não integrada
-              </button>
+              <div className="mt-7 space-y-3">
+                <label htmlFor="numero-guiche" className="block text-sm font-bold">
+                  Número do guichê
+                </label>
+
+                <select
+                  id="numero-guiche"
+                  value={numeroGuiche}
+                  onChange={(event) => setNumeroGuiche(event.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-white/15 bg-[#191919] px-4 text-white"
+                >
+                  {[1, 2, 3, 4, 5].map((numero) => (
+                    <option key={numero} value={numero}>
+                      Guichê {numero}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={chamarProxima}
+                  disabled={calling || waitingQueue.length === 0}
+                  className="button-primary min-h-12 w-full rounded-full bg-[#d71920] px-6 font-black disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {calling ? 'Chamando...' : 'Chamar próxima senha'}
+                </button>
+              </div>
 
               <p className="mt-3 text-center text-xs text-white/45">
-                A chamada precisa ser conectada ao endpoint do backend.
+                A chamada será registrada no sistema e vinculada ao guichê selecionado.
               </p>
             </section>
           </div>
@@ -834,11 +1017,10 @@ function Tab({ active, onClick, children }) {
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`button-tab min-h-11 rounded-full px-5 text-sm font-bold ${
-        active
-          ? 'is-active bg-white text-neutral-950'
-          : 'text-white/65 hover:text-white'
-      }`}
+      className={`button-tab min-h-11 rounded-full px-5 text-sm font-bold ${active
+        ? 'is-active bg-white text-neutral-950'
+        : 'text-white/65 hover:text-white'
+        }`}
     >
       {children}
     </button>
@@ -859,12 +1041,19 @@ function ThemeToggle({ theme, onToggle }) {
 }
 
 // Componente de entrada no portal
-export function TicketPortal({ role, onLogout, theme, onToggleTheme }) {
+export function TicketPortal({
+  role,
+  onLogout,
+  theme,
+  onToggleTheme,
+  atendente,
+}) {
   return role === 'collaborator' ? (
     <CollaboratorPortal
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
+      atendente={atendente}
     />
   ) : (
     <PatientPortal
