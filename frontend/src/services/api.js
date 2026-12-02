@@ -1,64 +1,106 @@
-
 const API_URL = '/api'
+const CHAVE_SESSAO = 'nassautickets-sessao'
 
-export async function buscarSenhas() {
-  const response = await fetch(`${API_URL}/senhas`)
+// ---------- sessão (localStorage) ----------
 
-  if (!response.ok) {
-    throw new Error(`Erro HTTP: ${response.status}`)
+export function lerSessao() {
+  try {
+    const texto = localStorage.getItem(CHAVE_SESSAO)
+    return texto ? JSON.parse(texto) : null
+  } catch {
+    return null
   }
-
-  return await response.json()
 }
 
-export async function loginAtendente(login, senhaAcesso) {
-  const response = await fetch(`${API_URL}/atendentes/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      login,
-      senhaAcesso: Number(senhaAcesso),
-    }),
-  })
+export function salvarSessao(sessao) {
+  localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao))
+}
 
-  if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error('Login ou senha incorretos.')
+export function limparSessao() {
+  localStorage.removeItem(CHAVE_SESSAO)
+}
+
+// ---------- requisição base ----------
+
+// Erros lançados têm: message (do corpo da API quando existir), status (HTTP) e
+// rede (true quando o servidor não respondeu: sem conexão, proxy 502/503/504).
+async function requisitar(metodo, caminho, corpo) {
+  const cabecalhos = { Accept: 'application/json' }
+  if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json'
+  const sessao = lerSessao()
+  if (sessao?.token) cabecalhos.Authorization = `Bearer ${sessao.token}`
+
+  let resposta
+  try {
+    resposta = await fetch(`${API_URL}${caminho}`, {
+      method: metodo,
+      headers: cabecalhos,
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    })
+  } catch {
+    const erro = new Error('Servidor indisponível.')
+    erro.rede = true
+    erro.status = 0
+    throw erro
+  }
+
+  if (resposta.status === 204) return null
+
+  const texto = await resposta.text()
+  let dados = null
+  if (texto) {
+    try {
+      dados = JSON.parse(texto)
+    } catch {
+      dados = texto
     }
-
-    throw new Error(`Erro ao realizar login: HTTP ${response.status}`)
   }
 
-  return await response.json()
-}
-
-export async function emitirSenha(tipo) {
-  const response = await fetch(`${API_URL}/senhas/emitir`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tipo }),
-  })
-
-  if (!response.ok) {
-    throw new Error(`Erro ao emitir senha: HTTP ${response.status}`)
+  if (!resposta.ok) {
+    const mensagem = typeof dados === 'object' && dados ? dados.message : ''
+    const erro = new Error(mensagem || `Erro ${resposta.status} ao falar com o servidor.`)
+    erro.status = resposta.status
+    erro.rede = [502, 503, 504].includes(resposta.status) || (resposta.status === 500 && !mensagem)
+    throw erro
   }
 
-  return await response.json()
+  return dados
 }
 
-export async function chamarProximaSenha(login, numeroGuiche) {
-  const response = await fetch(`${API_URL}/chamadas`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ login, numeroGuiche }),
-  })
+// ---------- autenticação ----------
 
-  if (!response.ok) {
-    const erro = await response.json().catch(() => null)
-    throw new Error(
-      erro?.message || `Erro ao chamar próxima senha: HTTP ${response.status}`
-    )
-  }
+export const entrar = (login, senha) => requisitar('POST', '/auth/login', { login, senha })
+export const sair = () => requisitar('POST', '/auth/logout')
 
-  return await response.json()
+// ---------- totem, painel e fila (públicos) ----------
+
+export const emitirSenha = (tipo) => requisitar('POST', '/totem/senhas', { tipo })
+export const buscarPainel = () => requisitar('GET', '/painel')
+export const buscarResumoFila = () => requisitar('GET', '/fila/resumo')
+export const buscarExpediente = () => requisitar('GET', '/expediente')
+
+// ---------- atendimento ----------
+
+export const buscarAtual = () => requisitar('GET', '/atendimento/atual')
+export const chamarProxima = (numeroGuiche) => requisitar('POST', '/atendimento/chamar-proxima', { numeroGuiche })
+export const chamarNovamente = () => requisitar('POST', '/atendimento/chamar-novamente')
+export const iniciarAtendimento = () => requisitar('POST', '/atendimento/iniciar')
+export const finalizarAtendimento = () => requisitar('POST', '/atendimento/finalizar')
+
+// ---------- gestor ----------
+
+export const listarGuiches = () => requisitar('GET', '/guiches')
+export const criarGuiche = (guiche) => requisitar('POST', '/guiches', guiche)
+export const excluirGuiche = (numero) => requisitar('DELETE', `/guiches/${encodeURIComponent(numero)}`)
+
+export const listarAtendentes = () => requisitar('GET', '/atendentes')
+export const criarAtendente = (atendente) => requisitar('POST', '/atendentes', atendente)
+export const excluirAtendente = (login) => requisitar('DELETE', `/atendentes/${encodeURIComponent(login)}`)
+
+export function buscarRelatorio(periodo, valor) {
+  const parametro = periodo === 'mes' ? `mes=${encodeURIComponent(valor)}` : `data=${encodeURIComponent(valor)}`
+  return requisitar('GET', `/relatorios?periodo=${periodo}&${parametro}`)
 }
+
+export const gerarSimulacao = (data, quantidade = 120) =>
+  requisitar('POST', `/simulacao?data=${encodeURIComponent(data)}&quantidade=${quantidade}`)
