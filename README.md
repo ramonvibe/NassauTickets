@@ -8,7 +8,7 @@ Oferecer um fluxo simples para clientes anônimos emitirem senhas, atendentes ch
 
 ## Tecnologias
 
-- Frontend: React 19, Vite, Tailwind CSS 4 e three.js.
+- Frontend: React 19, Vite e Tailwind CSS 4.
 - Backend: Java 21, Spring Boot 4 e Spring Data JPA.
 - Banco de dados: MySQL 8.0, executado por Docker Compose.
 
